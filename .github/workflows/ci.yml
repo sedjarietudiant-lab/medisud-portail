@@ -30,11 +30,11 @@ jobs:
   secrets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           fetch-depth: 0          # TOUT l'historique : un secret supprime au commit
                                   # suivant reste lisible dans le precedent
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7  # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # lecture des commits d'une PR
 
@@ -45,8 +45,8 @@ jobs:
     needs: secrets
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.12"
           cache: pip
@@ -66,16 +66,16 @@ jobs:
     outputs:
       image: ${{ steps.nom.outputs.image }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
 
       - name: Nom de l'image en minuscules
         id: nom
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3
 
       - name: 1. Construire SANS publier
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6
         with:
           push: false             # on ne publie pas encore
           load: true              # mais l'image existe localement, pour trivy
@@ -84,7 +84,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: 2. Analyser
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         with:
           image-ref: portail:${{ github.sha }}
           severity: CRITICAL,HIGH # seulement ce qui est grave...
@@ -93,7 +93,7 @@ jobs:
 
       # Une pull request (Dependabot compris) recoit un jeton en lecture seule :
       # elle construit et analyse, mais ne publie pas.
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9  # v3
         if: github.event_name == 'push'
         with:
           registry: ghcr.io
@@ -102,7 +102,7 @@ jobs:
 
       - name: 3. Publier (on n'arrive ici que si l'analyse est passee)
         if: github.event_name == 'push'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6
         with:
           push: true
           tags: |
