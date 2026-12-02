@@ -17,6 +17,14 @@
 ARG BASE=python:3.12-slim
 FROM ${BASE}
 
+# Correctifs de securite Debian publies APRES la construction de l'image de base
+# (TP 6 : trivy a bloque la publication sur CVE-2026-124851, libzstd1, HIGH,
+# corrigee en 1.5.7+dfsg-1+deb13u1). Dependabot propose la nouvelle image de base
+# quand elle sort ; cette ligne couvre l'intervalle.
+# hadolint ignore=DL3005
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 # Pas de fichiers .pyc ecrits dans l'image, et des journaux non bufferises
 # (sinon docker logs affiche les lignes avec du retard).
 ENV PYTHONDONTWRITEBYTECODE=1 \
