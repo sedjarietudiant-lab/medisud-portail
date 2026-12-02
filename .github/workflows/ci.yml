@@ -1,86 +1,125 @@
 # =====================================================================
-#  .github/workflows/ci.yml  --  pipeline du Portail MediSud (TP 5)
+#  .github/workflows/ci.yml  --  pipeline DevSecOps du Portail (TP 6)
 #  Auteur : Oussama SEDJARI
 #
-#  tests  ->  image  ->  deploiement
-#  Chaque job tourne sur une machine NEUVE ; "needs" fait qu'un job ne
-#  demarre QUE si le precedent a reussi. Un test rouge arrete donc tout :
-#  pas d'image publiee, pas de deploiement.
+#   secrets  ->  tests  ->  image (construire -> analyser -> publier)  ->  deploiement
+#   gitleaks     pytest      push: false        trivy        ghcr.io        rollout status
+#
+#  Ordre choisi : du controle le moins cher et le plus grave (un secret commis,
+#  ~10 s) au plus couteux. Chaque "needs" arrete la chaine au premier echec.
+#
+#  Les actions sont epinglees a un COMMIT (sha), pas a une etiquette mobile :
+#  lancer outils/epingler_actions.sh une fois remplace chaque @vX par @<sha> # vX.
+#  Dependabot (ecosysteme github-actions) maintient ensuite ces sha a jour.
 # =====================================================================
 name: CI
 
 on:
   push:
-    branches: [main]        # a chaque envoi sur main
-  pull_request:             # et sur chaque pull request (sans publier ni deployer)
+    branches: [main]
+  pull_request:
+
+# Moindre privilege : par defaut, TOUS les jobs ne peuvent que LIRE le depot.
+permissions:
+  contents: read
 
 jobs:
   # -------------------------------------------------------------------
-  tests:
-    runs-on: ubuntu-latest  # machine fournie par GitHub
+  # 1. Aucun secret dans l'historique -- LE PREMIER job
+  # -------------------------------------------------------------------
+  secrets:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4          # recuperer le code : sans lui, rien
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
         with:
-          python-version: "3.12"           # la meme version que l'image
-          cache: pip                       # reutilise les telechargements pip
-
-      - run: pip install -r requirements.txt -r requirements-dev.txt
-
-      # pytest renvoie 1 si un test echoue -> l'etape echoue -> le job est rouge.
-      # C'est toute la "configuration" necessaire.
-      - run: pytest -q
+          fetch-depth: 0          # TOUT l'historique : un secret supprime au commit
+                                  # suivant reste lisible dans le precedent
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # lecture des commits d'une PR
 
   # -------------------------------------------------------------------
+  # 2. Les tests -- ne demarrent QUE si gitleaks passe
+  # -------------------------------------------------------------------
+  tests:
+    needs: secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: ruff check .         # la qualite du code, deja configuree dans pyproject.toml
+      - run: pytest -q            # code retour 1 = job rouge = chaine arretee
+
+  # -------------------------------------------------------------------
+  # 3. Construire -> analyser -> publier
+  # -------------------------------------------------------------------
   image:
-    needs: tests                           # NE DEMARRE QUE si les tests passent
+    needs: tests
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write                      # le droit d'ecrire dans ghcr.io
+      packages: write             # elargi SEULEMENT sur ce job
     outputs:
-      image: ${{ steps.nom.outputs.image }}  # transmis au job de deploiement
+      image: ${{ steps.nom.outputs.image }}
     steps:
       - uses: actions/checkout@v4
 
-      # Un nom d'image Docker doit etre en MINUSCULES. github.repository garde
-      # la casse du compte (ex. OussamaSEDJARI/portail) : on la convertit.
       - name: Nom de l'image en minuscules
         id: nom
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
+      - uses: docker/setup-buildx-action@v3
+
+      - name: 1. Construire SANS publier
+        uses: docker/build-push-action@v6
+        with:
+          push: false             # on ne publie pas encore
+          load: true              # mais l'image existe localement, pour trivy
+          tags: portail:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: 2. Analyser
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: portail:${{ github.sha }}
+          severity: CRITICAL,HIGH # seulement ce qui est grave...
+          ignore-unfixed: true    # ... et qui a un correctif : donc actionnable
+          exit-code: "1"          # un resultat fait ECHOUER le job -> rien n'est publie
+
+      # Une pull request (Dependabot compris) recoit un jeton en lecture seule :
+      # elle construit et analyse, mais ne publie pas.
       - uses: docker/login-action@v3
+        if: github.event_name == 'push'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}   # jeton temporaire, fourni par GitHub
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: docker/setup-buildx-action@v3      # necessaire au cache type=gha
-
-      - uses: docker/build-push-action@v6
+      - name: 3. Publier (on n'arrive ici que si l'analyse est passee)
+        if: github.event_name == 'push'
+        uses: docker/build-push-action@v6
         with:
-          # On ne publie que sur main : une pull request construit seulement.
-          push: ${{ github.event_name == 'push' }}
+          push: true
           tags: |
             ${{ steps.nom.outputs.image }}:${{ github.sha }}
             ${{ steps.nom.outputs.image }}:latest
-          cache-from: type=gha                  # couches reprises de l'execution precedente
-          cache-to: type=gha,mode=max
+          cache-from: type=gha    # couches deja construites a l'etape 1 : quelques secondes
 
   # -------------------------------------------------------------------
+  # 4. Deployer dans minikube, par le runner auto-heberge
+  # -------------------------------------------------------------------
   deploiement:
-    needs: image                           # on ne deploie QUE ce qui est teste et publie
+    needs: image
+    # Jamais depuis une pull request : seul main est deploye.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: self-hosted                   # MA machine, celle qui voit minikube
+    runs-on: self-hosted
     steps:
-      # Une seule ligne, sans "\" : elle marche aussi si le runner est sous
-      # Windows (shell PowerShell par defaut).
       - name: Deployer l'image de ce commit
         run: kubectl set image deployment/portail portail=${{ needs.image.outputs.image }}:${{ github.sha }}
-
-      # set image ne fait que DEMANDER le changement. rollout status attend
-      # que les nouveaux pods soient prets, et echoue sinon : c'est lui qui
-      # rend le job rouge si le deploiement n'aboutit pas.
       - name: Verifier que le deploiement a ABOUTI
         run: kubectl rollout status deployment/portail --timeout=120s

@@ -1,0 +1,21 @@
+# .github/dependabot.yml -- mises a jour proposees automatiquement (TP 6, etape 4)
+# Chemin EXACT : .github/dependabot.yml (pas dans workflows/).
+# Chaque proposition est une pull request : le pipeline tourne dessus et
+# repond a ma place (vert = on peut fusionner, rouge = on regarde).
+version: 2
+updates:
+  - package-ecosystem: pip              # 1. les dependances Python
+    directory: "/"                      #    la ou est requirements.txt
+    schedule:
+      interval: weekly                  # hebdomadaire : assez pour suivre, pas assez pour noyer
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: docker           # 2. l'image de BASE du Dockerfile
+    directory: "/"
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions   # 3. les actions du pipeline (et leurs sha epingles)
+    directory: "/"
+    schedule:
+      interval: weekly
