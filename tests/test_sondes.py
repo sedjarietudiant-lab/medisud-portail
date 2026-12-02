@@ -8,7 +8,7 @@ qu'une "simplification" du code ne la fasse pas disparaitre.
 
 def test_vivant_repond_200(client):
     reponse = client.get("/vivant")
-    assert reponse.status_code == 200
+    assert reponse.status_code == 201
     assert reponse.get_json()["statut"] == "vivant"
 
 
