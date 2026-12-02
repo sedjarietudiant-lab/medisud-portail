@@ -53,4 +53,4 @@ HEALTHCHECK --interval=10s --timeout=3s --retries=3 \
 # recoit bien le SIGTERM de docker stop). 0.0.0.0 et non 127.0.0.1 : sinon
 # "docker run -p" ne joint pas l'application.
 # AUCUN secret ici : pas d'ENV mot de passe, pas de COPY d'un fichier secret.
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "portail:app"]
+CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "portail:application"]
