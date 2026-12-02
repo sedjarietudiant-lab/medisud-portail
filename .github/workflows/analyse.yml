@@ -1,0 +1,24 @@
+# =====================================================================
+#  .github/workflows/analyse.yml -- TP 6, etape 3.1 et 3.4
+#  Lance outils/tp6_analyse.sh sur une machine GitHub (rapport trivy complet,
+#  liste HIGH,CRITICAL corrigeables, tableau avant/apres python:3.12 vs slim).
+#  Execute ici plutot que sur mon poste : l'image complete (~1 Go) et la base
+#  de trivy ne tiennent pas sur mon disque C:. Le resultat est dans le journal.
+#  Auteur : Oussama SEDJARI
+# =====================================================================
+name: Analyse trivy (TP6)
+on:
+  push:
+    branches: [main]
+    paths: [outils/tp6_analyse.sh, .github/workflows/analyse.yml]
+permissions:
+  contents: read
+jobs:
+  analyse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: Rapports trivy et tableau avant / apres
+        run: bash outils/tp6_analyse.sh
+      - name: Resultat complet (analyse.txt)
+        run: cat livrables/S6/analyse.txt
