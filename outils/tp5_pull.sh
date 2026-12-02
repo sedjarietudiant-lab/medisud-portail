@@ -17,9 +17,9 @@ trace() { { echo "\$ $*"; bash -c "$*" 2>&1; echo; } | tee -a "$F"; }
 echo "TP 5 -- image tiree par son sha ($(date '+%F %T'))" > "$F"
 docker rm -f ci > /dev/null 2>&1
 trace "docker pull $IMAGE"
-trace "docker run -d --rm --name ci -p 8080:8000 -e INSTANCE=ci $IMAGE"
+trace "docker run -d --rm --name ci -p 8090:8000 -e INSTANCE=ci $IMAGE"
 sleep 4
-trace "curl -si http://localhost:8080/sante"
+trace "curl -si http://localhost:8090/sante"
 trace "docker inspect --format '{{.Config.Image}}  cree le {{.Created}}' $IMAGE"
 docker rm -f ci > /dev/null 2>&1
 echo "Durees des executions (a reporter dans durees.txt) :" | tee -a "$F"
