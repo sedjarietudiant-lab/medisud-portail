@@ -42,18 +42,17 @@ secrets (gitleaks) → tests (ruff + pytest) → image : construire → analyser
 |---|---|
 | Tout contributeur | ouvrir une pull request ; le pipeline tourne dessus, sans publier ni déployer |
 | Mainteneur | fusionner sur `main`, **seulement** si les jobs `secrets` et `tests` sont verts (branche protégée) |
-| Le runner auto-hébergé | exécuter `kubectl set image` + `kubectl rollout status` — personne ne tape ces commandes |
+| Le runner auto-hébergé | exécuter `kubectl set image` + `kubectl rollout status` — personne ne tape ces commandes. Installé dans `E:\actions-runner`, lancé par `run.cmd` sans droits administrateur |
+| Contributeur extérieur | rien sans mon accord : *Settings → Actions → General → Require approval for all external contributors* (le dépôt est public et le runner tourne sur mon poste) |
 
 Premier déploiement du cluster (une fois) :
 
 ```bash
 minikube start
 kubectl apply -f k8s/deployment.yaml -f k8s/service.yaml
-# L'image ghcr.io est privée : le cluster doit pouvoir s'y authentifier
-gh auth refresh -s read:packages
-kubectl create secret docker-registry ghcr --docker-server=ghcr.io \
-        --docker-username=<utilisateur> --docker-password="$(gh auth token)"
-kubectl patch serviceaccount default -p '{"imagePullSecrets":[{"name":"ghcr"}]}'
+# L'image ghcr.io/sedjarietudiant-lab/medisud-portail est PUBLIQUE (dépôt public) :
+# aucun secret n'est nécessaire pour la tirer. Avec une image privée, il faudrait
+# un secret docker-registry « ghcr » et l'ajouter aux imagePullSecrets du compte default.
 ```
 
 Revenir en arrière : `kubectl rollout undo deployment/portail`.
