@@ -1,0 +1,26 @@
+# =====================================================================
+#  Service du Portail  (TP 4, etape 3)
+#  Auteur : Oussama SEDJARI
+#
+#  kubectl apply -f k8s/service.yaml
+#  kubectl get endpoints portail     -> doit lister 3 adresses
+#  minikube service portail --url    -> l'URL a utiliser depuis le poste
+#
+#  Le Service est une adresse STABLE devant des pods qui, eux, naissent et
+#  meurent avec des adresses changeantes. Il ne connait les pods QUE par leurs
+#  etiquettes : aucune reference au Deployment, aucun nom de pod.
+# =====================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: portail
+  labels:
+    app: portail
+spec:
+  type: NodePort                    # ouvert sur un port du noeud minikube (30000-32767)
+  selector:
+    app: portail                    # LE SEUL lien avec les pods. Une faute de frappe
+                                    # ici (app: portal) = 0 endpoint, et AUCUNE erreur (bonus 1)
+  ports:
+    - port: 80                      # le port du Service dans le cluster
+      targetPort: 8000              # le port du conteneur (gunicorn)

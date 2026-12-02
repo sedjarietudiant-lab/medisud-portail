@@ -1,0 +1,65 @@
+# =====================================================================
+#  La pile complete du Portail : web + base + cache   (TP 3, etape 4)
+#  docker compose up -d        -> construit si besoin, puis lance tout
+#  docker compose ps           -> base doit etre "healthy"
+#  docker compose down         -> arrete (le volume est CONSERVE)
+#  docker compose down -v      -> arrete ET supprime les donnees
+#
+#  Prerequis : un fichier mdp_base.txt (une ligne, le mot de passe), qui est
+#  dans .gitignore et .dockerignore. Exemple :
+#     openssl rand -base64 24 > mdp_base.txt
+# =====================================================================
+services:
+  portail:
+    build: .
+    image: portail:1.0
+    ports:
+      - "8080:8000"
+    environment:
+      INSTANCE: portail-a
+      # Pas de mot de passe dans l'URL : l'application le lit dans le fichier
+      # /run/secrets/mdp_base (variable DATABASE_MOT_DE_PASSE_FICHIER, valeur
+      # par defaut dans base.py).
+      DATABASE_URL: postgresql://portail@base:5432/portail
+      REDIS_URL: redis://cache:6379/0
+    # Le portail a AUSSI besoin du secret : PostgreSQL exige un mot de passe
+    # (scram-sha-256) pour les connexions qui ne viennent pas du conteneur lui-meme.
+    # Sans cette ligne, /sante repond 503 "password authentication failed".
+    secrets: [mdp_base]
+    depends_on:
+      base:
+        condition: service_healthy      # ATTENDRE que la base reponde, pas seulement l'ordonner
+      cache:
+        condition: service_started      # le cache est facultatif : demarre suffit
+    restart: unless-stopped
+
+  base:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: portail
+      POSTGRES_USER: portail
+      # *_FILE : l'image officielle lit le mot de passe dans le fichier.
+      # Il n'apparait donc ni dans "docker inspect" ni dans l'environnement.
+      POSTGRES_PASSWORD_FILE: /run/secrets/mdp_base
+    secrets: [mdp_base]
+    volumes:
+      - portail-donnees:/var/lib/postgresql/data   # les donnees survivent au conteneur
+    healthcheck:
+      # pg_isready interroge le serveur : "healthy" = il accepte les connexions.
+      # -h 127.0.0.1 force le TCP : pendant l'initialisation, l'image lance un
+      # serveur temporaire qui n'ecoute que sur la socket Unix.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U portail -d portail"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  cache:
+    image: redis:7-alpine
+
+volumes:
+  portail-donnees:          # volume NOMME : gere par Docker, survit a "docker compose down"
+
+secrets:
+  mdp_base:
+    file: ./mdp_base.txt    # hors du depot (.gitignore) et hors de l'image (.dockerignore)

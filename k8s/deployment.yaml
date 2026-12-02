@@ -1,0 +1,63 @@
+# =====================================================================
+#  Deployment du Portail MediSud  (TP 4, etape 2)
+#  Auteur : Oussama SEDJARI
+#
+#  kubectl apply -f k8s/deployment.yaml
+#  kubectl get pods -w          -> 3 pods Running, READY 1/1
+#
+#  Un Deployment decrit un ETAT VOULU (3 copies de cette image). Le controleur
+#  compare en permanence l'etat voulu a l'etat reel et corrige l'ecart : c'est
+#  ce qui recree un pod supprime (etape 4) ou en ajoute (etape 5).
+# =====================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: portail
+  labels:
+    app: portail
+spec:
+  replicas: 3                        # L'ETAT VOULU : trois copies
+  selector:
+    matchLabels:
+      app: portail                   # les pods que CE Deployment possede
+  template:                          # le "moule" de chaque pod
+    metadata:
+      labels:
+        app: portail                 # DOIT correspondre au selector ci-dessus
+    spec:
+      containers:
+        - name: portail
+          image: portail:1.0         # l'image du TP 3, chargee par "minikube image load"
+          imagePullPolicy: IfNotPresent   # ne PAS aller la chercher sur Docker Hub
+          ports:
+            - containerPort: 8000
+          env:
+            - name: INSTANCE         # le nom du POD : chaque reponse dit qui a repondu
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            # Pas de DATABASE_URL : l'application passe en SQLite local (mode
+            # demonstration). Le sujet de la seance est l'orchestration, pas la base.
+
+          # Sonde de VIVACITE : "le processus est-il bloque ?"
+          # Echec -> le kubelet REDEMARRE le conteneur (RESTARTS augmente).
+          # /vivant ne teste aucune dependance : une panne de base ne doit pas
+          # faire redemarrer en boucle des pods sains.
+          livenessProbe:
+            httpGet: { path: /vivant, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+          # Sonde de DISPONIBILITE : "puis-je servir maintenant ?"
+          # Echec -> le pod est RETIRE des endpoints du Service, sans redemarrage
+          # (READY passe a 0/1). C'est elle qui evite d'envoyer du trafic a un
+          # pod qui demarre encore.
+          readinessProbe:
+            httpGet: { path: /sante, port: 8000 }
+            periodSeconds: 5
+
+          # requests : ce que l'ordonnanceur RESERVE pour placer le pod.
+          # limits   : le plafond. Au-dela de la memoire -> OOMKilled (bonus 2).
+          resources:
+            requests: { cpu: "50m", memory: "64Mi" }
+            limits:   { cpu: "500m", memory: "256Mi" }

@@ -1,0 +1,23 @@
+# Secrets : jamais dans le depot (seance 6, etape 1)
+.env
+mdp_base.txt
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Donnees locales et livrables
+*.db
+dist/
+*.tar.gz
+*.dump
+
+# Mesures produites par les scripts outils/ (on les rend dans les archives, pas dans le depot)
+livrables/
+*.avant-epinglage

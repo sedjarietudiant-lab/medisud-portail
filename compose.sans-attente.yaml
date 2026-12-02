@@ -1,0 +1,46 @@
+# =====================================================================
+#  VARIANTE VOLONTAIREMENT FAUSSE  (TP 3, etape 4 : "depends_on seul ne suffit pas")
+#  - depends_on en forme COURTE : Compose demarre la base AVANT le portail,
+#    mais n'attend pas qu'elle accepte des connexions ;
+#  - pas de healthcheck sur la base.
+#
+#  docker compose -f compose.sans-attente.yaml down -v
+#  docker compose -f compose.sans-attente.yaml up -d
+#  docker compose -f compose.sans-attente.yaml logs portail
+#
+#  NE PAS utiliser en dehors de cette demonstration.
+# =====================================================================
+name: portail
+services:
+  portail:
+    build: .
+    image: portail:1.0
+    ports:
+      - "8080:8000"
+    environment:
+      INSTANCE: portail-a
+      DATABASE_URL: postgresql://portail@base:5432/portail
+      REDIS_URL: redis://cache:6379/0
+    secrets: [mdp_base]
+    depends_on: [base]          # ORDONNER seulement, sans attendre
+    restart: unless-stopped
+
+  base:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: portail
+      POSTGRES_USER: portail
+      POSTGRES_PASSWORD_FILE: /run/secrets/mdp_base
+    secrets: [mdp_base]
+    volumes:
+      - portail-donnees:/var/lib/postgresql/data
+
+  cache:
+    image: redis:7-alpine
+
+volumes:
+  portail-donnees:
+
+secrets:
+  mdp_base:
+    file: ./mdp_base.txt

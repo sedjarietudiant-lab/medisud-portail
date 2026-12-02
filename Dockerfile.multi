@@ -1,0 +1,27 @@
+# =====================================================================
+#  TP 3, bonus 1 : construction en DEUX ETAPES
+#  docker build -f Dockerfile.multi -t portail:1.0-multi .
+#
+#  Etape "construction" : on installe les dependances dans un venv.
+#  Etape finale         : on ne recopie QUE le venv et le code. pip, ses caches,
+#                         et tout outil de compilation eventuel restent dans
+#                         l'etape jetee.
+# =====================================================================
+FROM python:3.12-slim AS construction
+WORKDIR /construction
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/opt/venv/bin:$PATH"
+RUN useradd --no-log-init --create-home --uid 10001 portail
+WORKDIR /app
+COPY --from=construction /opt/venv /opt/venv
+COPY --chown=portail:portail . .
+USER portail
+EXPOSE 8000
+CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "portail:app"]
