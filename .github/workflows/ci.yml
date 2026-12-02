@@ -67,3 +67,20 @@ jobs:
             ${{ steps.nom.outputs.image }}:latest
           cache-from: type=gha                  # couches reprises de l'execution precedente
           cache-to: type=gha,mode=max
+
+  # -------------------------------------------------------------------
+  deploiement:
+    needs: image                           # on ne deploie QUE ce qui est teste et publie
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: self-hosted                   # MA machine, celle qui voit minikube
+    steps:
+      # Une seule ligne, sans "\" : elle marche aussi si le runner est sous
+      # Windows (shell PowerShell par defaut).
+      - name: Deployer l'image de ce commit
+        run: kubectl set image deployment/portail portail=${{ needs.image.outputs.image }}:${{ github.sha }}
+
+      # set image ne fait que DEMANDER le changement. rollout status attend
+      # que les nouveaux pods soient prets, et echoue sinon : c'est lui qui
+      # rend le job rouge si le deploiement n'aboutit pas.
+      - name: Verifier que le deploiement a ABOUTI
+        run: kubectl rollout status deployment/portail --timeout=120s
