@@ -7,14 +7,14 @@
 #                         et tout outil de compilation eventuel restent dans
 #                         l'etape jetee.
 # =====================================================================
-FROM python:3.12-slim AS construction
+FROM python:3.13-slim AS construction
 WORKDIR /construction
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-FROM python:3.12-slim
+FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
